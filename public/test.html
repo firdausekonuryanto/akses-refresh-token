@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JWT Access &amp; Refresh Token Tester</title>
+  </head>
+  <body>
+    <h3>JWT Access &amp; Refresh Token Browser Tester</h3>
+    <button id="btnLogin" type="button">1. Login</button>
+    <button id="btnProfile" type="button" disabled>2. GET /profile</button>
+    <button id="btnRefresh" type="button" disabled>3. POST /refresh</button>
+    <button id="btnLogout" type="button" disabled>4. POST /logout</button>
+    <pre id="out"></pre>
+
+    <script>
+      const base = "/akses-refresh-token/public";
+      let accessToken = "";
+      let refreshToken = "";
+
+      const btnLogin = document.getElementById("btnLogin");
+      const btnProfile = document.getElementById("btnProfile");
+      const btnRefresh = document.getElementById("btnRefresh");
+      const btnLogout = document.getElementById("btnLogout");
+      const out = document.getElementById("out");
+
+      function syncButtons() {
+        btnProfile.disabled = !accessToken;
+        btnRefresh.disabled = !refreshToken;
+        btnLogout.disabled = !refreshToken;
+      }
+
+      function show(label, status, payload) {
+        out.textContent =
+          `${label} (HTTP ${status}):\n` +
+          (typeof payload === "string"
+            ? payload
+            : JSON.stringify(payload, null, 2));
+      }
+
+      async function parseBody(res) {
+        if (res.status === 204) return { message: "No Content" };
+        const text = await res.text();
+        if (!text) return {};
+        try {
+          return JSON.parse(text);
+        } catch {
+          return text;
+        }
+      }
+
+      btnLogin.onclick = async () => {
+        try {
+          const res = await fetch(`${base}/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: "budi@example.com",
+              password: "password",
+            }),
+          });
+          const data = await parseBody(res);
+          if (res.ok && data && typeof data === "object") {
+            accessToken = data.access_token || "";
+            refreshToken = data.refresh_token || "";
+            syncButtons();
+          }
+          show("LOGIN", res.status, data);
+        } catch (err) {
+          show("LOGIN ERROR", "NETWORK", err.message);
+        }
+      };
+
+      btnProfile.onclick = async () => {
+        try {
+          const res = await fetch(`${base}/profile`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          const data = await parseBody(res);
+          show("PROFILE", res.status, data);
+        } catch (err) {
+          show("PROFILE ERROR", "NETWORK", err.message);
+        }
+      };
+
+      btnRefresh.onclick = async () => {
+        try {
+          const res = await fetch(`${base}/refresh`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh_token: refreshToken }),
+          });
+          const data = await parseBody(res);
+          if (res.ok && data && typeof data === "object") {
+            if (data.access_token) accessToken = data.access_token;
+            if (data.refresh_token) refreshToken = data.refresh_token;
+            syncButtons();
+          }
+          show("REFRESH", res.status, data);
+        } catch (err) {
+          show("REFRESH ERROR", "NETWORK", err.message);
+        }
+      };
+
+      btnLogout.onclick = async () => {
+        try {
+          const res = await fetch(`${base}/logout`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh_token: refreshToken }),
+          });
+          const data = await parseBody(res);
+          if (res.ok) {
+            refreshToken = "";
+            syncButtons();
+          }
+          show("LOGOUT", res.status, data);
+        } catch (err) {
+          show("LOGOUT ERROR", "NETWORK", err.message);
+        }
+      };
+    </script>
+  </body>
+</html>
